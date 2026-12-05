@@ -58,7 +58,7 @@ jobs:
           if [ -n "$m" ]; then echo "::error::Missing:$m"; exit 1; fi
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: 'mbstring, gd, fileinfo, intl, bcmath, pdo_sqlite, pdo_mysql', coverage: none }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - name: Tests
         run: |
@@ -182,7 +182,7 @@ jobs:
           if [ -n "$m" ]; then echo "::error::Missing in Environments → production → secrets:$m"; exit 1; fi
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: 'mbstring, gd, fileinfo, intl, bcmath, pdo_mysql', coverage: none }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - name: Build the release
         run: |

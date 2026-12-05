@@ -26,7 +26,7 @@ jobs:
           case "$STRIPE_SECRET" in sk_test_*|rk_test_*) echo "test-mode key present";; *) echo "::error::this journey runs in Stripe test mode only: STRIPE_TEST_SECRET must start sk_test_ or rk_test_"; exit 1;; esac
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.3', extensions: 'mbstring, gd, fileinfo, intl, bcmath, pdo_sqlite', coverage: none }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - name: Build the app with the demo staff account (local database on this runner)
         run: |

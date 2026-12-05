@@ -9,7 +9,7 @@ jobs:
         with: { php-version: '8.3', extensions: 'mbstring, gd, fileinfo, sqlite3, pdo_sqlite', coverage: none }
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci && npm run build
       - name: Dependency security advisories (PHP and production JavaScript)
@@ -41,7 +41,7 @@ jobs:
         with: { php-version: '8.3', extensions: 'mbstring, gd, fileinfo, pdo_mysql', coverage: none }
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci && npm run build
       - run: php artisan test
@@ -58,7 +58,7 @@ jobs:
         with: { php-version: '8.3', extensions: 'mbstring, gd, fileinfo, sqlite3, pdo_sqlite', coverage: none }
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: cp .env.example .env && php artisan key:generate && touch database/database.sqlite
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v6
         with: { node-version: 22, cache: npm }
       - run: npm ci && npm run build
       - name: Empty database must fail the smoke test

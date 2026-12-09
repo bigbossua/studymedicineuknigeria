@@ -1,0 +1,63 @@
+name: Mailbox check (read-only, IMAP)
+# Reads the leads table and, over IMAP with the site's own mail settings (EXAMINE, BODY.PEEK: read-only), reports for
+# each lead the replies in the sent folder, messages from them, the staff "New lead" alert and any bounce. The log shows
+# only lead numbers, dates, statuses and counts; names, addresses, answers, draft replies and correspondence leave the
+# server only encrypted to the RSA public key passed in (ops/mailbox-check.php). Sends nothing and changes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      salt:
+        description: 'Random salt (only with hash)'
+        required: false
+      hash:
+        description: 'Optional extra correspondent: sha256(salt + lower-case address), 64 hex characters'
+        required: false
+      pubkey:
+        description: 'RSA public key (PEM, base64) to encrypt matching messages to'
+        required: true
+      days:
+        description: 'Look back this many days'
+        required: true
+        default: '120'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOST: ${{ vars.HOSTINGER_SSH_HOST }}
+      PORT: ${{ vars.HOSTINGER_SSH_PORT || '65002' }}
+      USER: ${{ vars.HOSTINGER_SSH_USER }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare SSH
+        env:
+          KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.HOSTINGER_SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh; printf '%s\n' "$KEY" > ~/.ssh/id_hostinger; chmod 600 ~/.ssh/id_hostinger
+          if [ -n "${KNOWN_HOSTS:-}" ]; then printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts; echo "SSH_STRICT=yes" >> "$GITHUB_ENV"; else ssh-keyscan -p "$PORT" -T 15 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null || true; fi
+      - name: Check the mailbox (read-only)
+        env:
+          SALT: ${{ github.event.inputs.salt }}
+          HASH: ${{ github.event.inputs.hash }}
+          PUBKEY_B64: ${{ github.event.inputs.pubkey }}
+          DAYS: ${{ github.event.inputs.days }}
+        run: |
+          set -o pipefail
+          { printf 'export %s=%q\n' SALT "$SALT" HASH "$HASH" PUBKEY_B64 "$PUBKEY_B64" DAYS "$DAYS" GEN_B64 "$(base64 -w0 ops/mailbox-check.php)" CLASS_B64 "$(base64 -w0 app/Support/LeadReplyDraft.php)"
+            cat <<'REMOTE'
+          set -uo pipefail
+          cd ~/apps/smukn-production/current
+          PHP=""; for c in php83 php8.3 /opt/alt/php83/usr/bin/php php; do p=$(command -v "$c" 2>/dev/null) && "$p" -r 'exit(PHP_VERSION_ID >= 80300 ? 0 : 1);' && { PHP=$p; break; }; done
+          W=$(mktemp -d ~/mailbox-check.XXXXXX); trap 'rm -rf "$W"' EXIT
+          printf '%s' "$GEN_B64" | base64 -d > "$W/check.php"
+          printf '%s' "$CLASS_B64" | base64 -d > "$W/LeadReplyDraft.php"
+          CLASS_PATH="$W/LeadReplyDraft.php" "$PHP" "$W/check.php" 2>/dev/null
+          REMOTE
+          } | ssh -i ~/.ssh/id_hostinger -o StrictHostKeyChecking=${SSH_STRICT:-accept-new} -o ConnectTimeout=20 -p "$PORT" "$USER@$HOST" 'bash -s' \
+            | grep -E '^(imap: |folders: |folder |leads: |lead #[0-9]+: |correspondent: |staff new-lead alerts: |bounces: |enc-(key|iv|data)=|checked at |check: )' | tee out.txt
+          grep -v '^enc-' out.txt | { echo '### Mailbox check'; echo '```'; cat; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

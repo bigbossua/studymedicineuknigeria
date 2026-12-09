@@ -4,6 +4,7 @@ use App\Models\Lead;
 use App\Support\LeadReplyDraft;
 use Carbon\Carbon;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\Cache;
 
 // Read-only review of the leads and the business mailbox, run from the app root on the server by
 // .github/workflows/mailbox-check.yml. It reads the leads table and signs in over IMAP with the site's own mail settings
@@ -169,7 +170,10 @@ foreach ($folders as $f) {
                 $body = implode('', $cmd('FETCH '.$m[1].' (BODY.PEEK[TEXT]<0.60000>)'));
                 $named = array_values(array_filter(array_map($who, $addrs(quoted_printable_decode($body)))));
                 if ($isAlert) {
-                    $alerts[] = ['when' => $when, 'folder' => $f['name'], 'for' => $named[0] ?? 'unknown'];
+                    // the Date header is stamped when the queue worker sent it; the arrival time is the mailbox's own
+                    $hd = implode('', $cmd('FETCH '.$m[1].' (BODY.PEEK[HEADER.FIELDS (DATE)])'));
+                    $sentAt = preg_match('/^Date:\s*(.+)$/mi', $hd, $dh) ? Carbon::parse(trim($dh[1]))->utc() : null;
+                    $alerts[] = ['when' => $when, 'sent' => $sentAt, 'folder' => $f['name'], 'for' => $named[0] ?? 'unknown'];
                     foreach (array_unique($named) as $w) {
                         $bump($w, 'alert', $when);
                     }
@@ -210,7 +214,7 @@ if ($hashOk) {
     $w = 'correspondent';
     echo "correspondent: {$part($w, 'sent', 'sent')}; {$part($w, 'from', 'received from them')}; {$part($w, 'draft', 'drafts')}; {$part($w, 'bounce', 'bounces')}\n";
 }
-echo 'staff new-lead alerts: '.count($alerts).($alerts ? ' ('.implode('; ', array_map(fn ($a) => $fmt($a['when']).' '.$a['for'], $alerts)).')' : '')."\n";
+echo 'staff new-lead alerts: '.count($alerts).($alerts ? ' ('.implode('; ', array_map(fn ($a) => $a['for'].' sent '.$fmt($a['sent']).', arrived '.$fmt($a['when']), $alerts)).')' : '')."\n";
 echo 'bounces: '.count($bounces).($bounces ? ' ('.implode('; ', array_map(fn ($b) => $fmt($b['when']).' '.($b['names'] ? implode(',', $b['names']) : 'other recipient'), $bounces)).')' : '')."\n";
 
 $payload = json_encode(['leads' => $leads->map(fn ($l) => [
@@ -226,5 +230,17 @@ echo 'enc-key='.base64_encode($wrapped)."\n";
 echo 'enc-iv='.base64_encode($iv)."\n";
 foreach (str_split(base64_encode($data), 4000) as $chunk) {
     echo 'enc-data='.$chunk."\n";
+}
+$beat = Cache::get('scheduler.heartbeat');
+echo 'queue: scheduler last ran '.($beat ? round((time() - (int) $beat) / 60).' min ago' : 'never').', jobs waiting '.DB::table('jobs')->count().', failed '.DB::table('failed_jobs')->count()."\n";
+foreach (glob(storage_path('logs/laravel-*.log')) as $log) {
+    if (filemtime($log) < time() - 21 * 86400) {
+        continue;
+    }
+    foreach (file($log) as $line) {
+        if (preg_match('/^\[([0-9-]+ [0-9:]+)\] \w+\.(ERROR|CRITICAL|ALERT|EMERGENCY): (.{0,160})/', $line, $e)) {
+            echo 'log error '.$e[1].' '.$e[2].': '.mb_substr(preg_replace(['/\'[^\']*\'|"[^"]*"/', '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', '#/home/[^/ ]+#', '/\(SQL:.*$|\(Connection:.*$/'], ['…', '[email]', '~', ''], $e[3]), 0, 90)."\n";
+        }
+    }
 }
 echo 'checked at '.now()->utc()->format('Y-m-d H:i:s')." UTC\n";

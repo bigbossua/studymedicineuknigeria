@@ -34,6 +34,8 @@ return [
     // commercial launch. Payments already made, webhooks for checkouts already started, refunds and paid access are
     // unaffected (App\Services\Payments\StripeService::launchApproved). Other environments are not gated.
     'commercial_launch_gate' => env('APP_ENV') === 'production',
+    // the eligibility form checks that an email domain receives mail (DNS) on production only: tests and the rehearsal have no DNS
+    'email_dns_check' => env('APP_ENV') === 'production',
     'commercial_launch_approved' => $optional('SITE_COMMERCIAL_LAUNCH_APPROVED'),
 
     // Set to any value (e.g. the review date) once a solicitor has reviewed the legal pages; clears the launch checklist item.

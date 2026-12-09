@@ -974,6 +974,12 @@ On `claude/new-session-p6gdm6`, not deployed. Reports in `docs/audit/`: `SITE-CO
 
 **Owner-only blockers:** trading identity, ICO registration, model cancellation form, complaints procedure, legal review, Stripe support email and test key, three leads waiting.
 
+**Mail and leads (2026-12-09):**
+- **Outgoing mail.** Hostinger SMTP sign-in and a real send from `info@` were both accepted (runs 48236414078, 48236797371). The ChatGPT connector's HTTP 403 was on the connector side; the owner reconnected it.
+- **Lead alert delay.** The 8 December lead's staff alert waited 11 h 44 min. The scheduler ran (heartbeat 0 min) but the queue worker was skipped: its `withoutOverlapping()` lock lasts 24 hours by default, and a worker killed by the host's cron wrapper leaves it behind. The lock now expires after 5 minutes (`routes/console.php`; `EligibilityTest` pins it).
+- **Unreachable lead.** One October lead typed an address on a domain that does not exist. On production the eligibility form now checks that the email domain receives mail (`email:rfc,dns`, `site.email_dns_check`).
+- **Lead review.** *Mailbox check* (`mailbox-check.yml`, `ops/mailbox-check.php`) reads the leads table and the mailbox read-only and reports, per lead, replies in Sent, messages received, the staff alert and bounces. The log shows only numbers, dates and statuses; everything personal leaves the server encrypted to the reviewer's key.
+
 ## Open items carried forward
 
 1. Hostinger access → server report → deployment (docs/architecture/21).

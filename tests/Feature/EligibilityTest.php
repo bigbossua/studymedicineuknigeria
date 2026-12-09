@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Lead;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -43,5 +44,22 @@ class EligibilityTest extends TestCase
         $this->get('/apply-online/eligibility')->assertSee('Graduate entry is conditional')->assertDontSee('A-levels/IB first, appear possible');
         $this->post('/apply-online/eligibility', $base + ['qualification' => 'waec_only', 'email' => 'waec@example.test'])->assertRedirect();
         $this->get('/apply-online/eligibility')->assertSee('not open directly on WAEC or NECO');
+    }
+
+    public function test_production_refuses_an_email_domain_that_cannot_receive_mail(): void
+    {
+        Notification::fake();
+        config(['site.email_dns_check' => true]); // on in production; this container's resolver answers no domain at all
+        $this->post('/apply-online/eligibility', ['qualification' => 'waec_only', 'sciences' => 'yes', 'english' => 'none', 'ucat' => 'none', 'intake_year' => 2027, 'name' => 'Typo', 'email' => 'typo@gmail.ckm', 'consent' => 1])
+            ->assertSessionHasErrors('email');
+        $this->assertSame(0, Lead::count());
+    }
+
+    public function test_a_killed_queue_worker_cannot_hold_the_overlap_lock_for_long(): void
+    {
+        $worker = collect(app(Schedule::class)->events())->first(fn ($e) => str_contains($e->command ?? '', 'queue:work'));
+        $this->assertNotNull($worker);
+        $this->assertTrue($worker->withoutOverlapping);
+        $this->assertLessThanOrEqual(10, $worker->expiresAt); // minutes; Laravel's default of 1440 delayed a lead alert by 12 hours
     }
 }

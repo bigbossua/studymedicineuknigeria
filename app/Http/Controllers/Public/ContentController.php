@@ -305,7 +305,9 @@ class ContentController extends Controller
             'qualification' => 'required|in:waec_only,alevels_ib,foundation,nigerian_degree,other',
             'sciences' => 'required|in:yes,partial,no', 'english' => 'required|in:ielts,waec_english,none',
             'ucat' => 'required|in:taken,planned,none', 'intake_year' => 'required|integer|min:'.(now()->year + 1).'|max:'.(now()->year + 4),
-            'name' => 'required|string|max:160', 'email' => 'required|email|max:255', 'whatsapp' => 'nullable|string|max:32', 'consent' => 'required|accepted',
+            'name' => 'required|string|max:160',
+            // production also checks that the domain receives mail: a typed "gmail.ckm" left a lead unreachable (2026-10-25)
+            'email' => ['required', config('site.email_dns_check') ? 'email:rfc,dns' : 'email', 'max:255'], 'whatsapp' => 'nullable|string|max:32', 'consent' => 'required|accepted',
         ]);
         $r = $this->assess($d);
         Lead::create(['email' => strtolower($d['email']), 'name' => $d['name'], 'whatsapp' => $d['whatsapp'] ?? null, 'source_page' => route('apply.eligibility'), 'utm' => $request->only('utm_source', 'utm_medium', 'utm_campaign'), 'eligibility_answers' => collect($d)->except(['name', 'email', 'whatsapp', 'consent'])->all(), 'eligibility_result' => $r, 'status' => 'new']);

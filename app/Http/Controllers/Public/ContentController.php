@@ -311,7 +311,7 @@ class ContentController extends Controller
         ]);
         $r = $this->assess($d);
         $nrLead = Lead::create(['email' => strtolower($d['email']), 'name' => $d['name'], 'whatsapp' => $d['whatsapp'] ?? null, 'source_page' => route('apply.eligibility'), 'utm' => $request->only('utm_source', 'utm_medium', 'utm_campaign'), 'eligibility_answers' => collect($d)->except(['name', 'email', 'whatsapp', 'consent'])->all(), 'eligibility_result' => $r, 'status' => 'new']);
-        // NeloRank (owner's own platform): count this lead after it is saved. It runs after the response has
+        // Enquiry counter (the owner's own reporting): count this lead after it is saved. It runs after the response has
         // been sent, sends the lead number and the page only (no personal details) and can never fail the enquiry.
         try {
             if (app()->isProduction()) {
